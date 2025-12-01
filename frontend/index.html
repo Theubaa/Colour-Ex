@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Color Extractor Engine</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <h1>Color Extractor Engine</h1>
+        <p>Upload logos or brand files to extract a clean, deduplicated color palette.</p>
+      </header>
+
+      <main>
+        <section class="upload-section">
+          <div id="dropzone" class="dropzone">
+            <p><strong>Drag &amp; drop</strong> files here or click to browse.</p>
+            <p class="hint">Supported: SVG, PDF, AI, EPS, PNG, JPG</p>
+            <input id="file-input" type="file" multiple />
+          </div>
+          <button id="upload-btn" class="upload-btn">Extract Colors</button>
+          <div id="status" class="status"></div>
+        </section>
+
+        <section id="results" class="results"></section>
+      </main>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
+
+
