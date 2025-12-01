@@ -128,11 +128,26 @@ def merge_similar_colors(
     """
     Merge visually similar colors using a simple agglomerative strategy in Lab space.
 
-    Rules implemented:
-    - ΔE < 5  → merge regular shades.
-    - ΔE < 10 → merge extended shades *if* either color is low-saturation.
-    - Clusters < min_percentage of total weight are dropped as noise.
-    - Hard cap of 3–6 final colors (logos / brand palettes stay clean).
+    Adaptive merging rules:
+
+    - First detect complexity via the number of raw samples:
+      * unique_colors_raw > 8  → multi-color logo / artwork
+      * unique_colors_raw ≤ 8 → simple logo (1–2 main colors)
+
+    - For multi-color:
+      * ΔE merge threshold = 2.0 (very tight)
+      * minimum_clusters    = 4
+      * maximum_clusters    = 8
+
+    - For simple:
+      * ΔE merge threshold = max_delta_e (current behavior)
+      * minimum_clusters   = 1
+      * maximum_clusters   = 3
+
+    - In all cases:
+      * Clusters < min_percentage of total weight are treated as noise,
+        unless needed to reach the minimum cluster count.
+      * Pairs with ΔE > 10 are never merged (visibly different colors).
 
     - max_delta_e: maximum ΔE (CIEDE2000) to consider colors identical.
     - min_percentage: colors below this percentage of total weight are ignored.
@@ -140,8 +155,20 @@ def merge_similar_colors(
     if not samples:
         return []
 
-    # Aggregate weight
+    # Aggregate weight and complexity detection
     total_weight = sum(s.weight for s in samples)
+    unique_colors_raw = len(samples)
+    is_multicolor = unique_colors_raw > 8
+
+    if is_multicolor:
+        local_max_delta = 2.0
+        min_clusters = 4
+        max_clusters = 8
+    else:
+        local_max_delta = max_delta_e
+        min_clusters = 1
+        max_clusters = 3
+
     # Start with a working list of clusters
     clusters: List[ColorSample] = list(samples)
 
@@ -170,7 +197,11 @@ def merge_similar_colors(
         low_sat_pair = (chroma_i < 12.0) or (chroma_j < 12.0)
 
         # Decide whether to merge this pair based on distance and saturation.
-        if best_dist <= max_delta_e or (best_dist <= 10.0 and low_sat_pair):
+        # Never merge pairs with ΔE > 10 (visibly different colors).
+        if best_dist > 10.0:
+            break
+
+        if best_dist <= local_max_delta or (best_dist <= 10.0 and low_sat_pair and not is_multicolor):
             # Merge ci and cj into a new cluster
             weights = np.array([ci.weight, cj.weight], dtype=float)
             labs = np.array([ci.lab, cj.lab], dtype=float)
@@ -193,19 +224,25 @@ def merge_similar_colors(
             # Closest pair is still too far apart; stop merging
             break
 
-    # Filter by minimum percentage threshold and background-like noise
-    filtered: List[ColorSample] = []
-    for c in clusters:
-        pct = 100.0 * c.weight / total_weight
-        if pct < min_percentage:
-            continue
-        filtered.append(c)
+    # Compute percentages for all remaining clusters
+    cluster_pcts = [(c, 100.0 * c.weight / total_weight) for c in clusters]
+    # Sort by dominance
+    cluster_pcts.sort(key=lambda cp: cp[1], reverse=True)
 
-    # Sort by percentage descending and enforce hard cap of 3–6 colors.
-    filtered.sort(key=lambda c: c.weight, reverse=True)
-    if len(filtered) > 6:
-        filtered = filtered[:6]
+    # First, keep clusters above the noise threshold
+    strong_clusters: List[ColorSample] = [c for c, pct in cluster_pcts if pct >= min_percentage]
 
-    return filtered
+    if len(strong_clusters) >= min_clusters:
+        final_clusters = strong_clusters
+    else:
+        # Not enough clusters above noise threshold; backfill with the most
+        # dominant remaining colors to reach the minimum.
+        final_clusters = [c for c, _ in cluster_pcts[: min(min_clusters, len(cluster_pcts))]]
+
+    # Enforce maximum cluster cap
+    if len(final_clusters) > max_clusters:
+        final_clusters = final_clusters[:max_clusters]
+
+    return final_clusters
 
 

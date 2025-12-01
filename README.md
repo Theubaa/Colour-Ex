@@ -1,3 +1,4 @@
+
 # Color Extractor App
 
 Production-grade color extractor for brand assets (SVG, PDF, AI, EPS, PNG, JPG) with a FastAPI backend and a simple browser UI for manual testing.
@@ -130,3 +131,6 @@ They verify:
 - **No duplicate shades**: multiple slight variations of a color are merged into a single dominant shade (or very small set), preventing shade duplication.
 
 
+=======
+# Colour-Ex
+>>>>>>> 847261b3922025ac41790989bf4048da78d76d15
